@@ -94,7 +94,7 @@ class MainTests(unittest.TestCase):
              patch.object(installer.shutil, 'which', return_value='/mock/bin/systemctl'), \
              patch.object(installer, 'validate_api') as api, patch.object(installer, 'ensure_venv'), \
              patch.object(installer, 'write_config') as write, patch.object(installer.subprocess, 'run', side_effect=run):
-            installer.main(['--non-interactive', '--config', str(config)]+args)
+            installer.main(['--runtime', 'systemd', '--non-interactive', '--config', str(config)]+args)
             return api, write
 
     def test_missing_config_stops_before_api_or_installation(self):
@@ -131,6 +131,42 @@ class MainTests(unittest.TestCase):
                 self.invoke([], config, run)
             self.assertEqual(sum('restart' in command for command in commands), 1)
             self.assertTrue(any(command[-1]=='check' for command in commands))
+
+
+class DockerTests(unittest.TestCase):
+    def test_docker_does_not_accept_localhost_api(self):
+        with patch.object(installer.subprocess, 'run') as command:
+            with self.assertRaises(installer.MonitorError):
+                installer.install_docker(dict(settings(), PASARGUARD_URL='http://localhost:8000'), '', True)
+            command.assert_not_called()
+
+    def test_docker_no_start_builds_and_keeps_secret_in_file(self):
+        with tempfile.TemporaryDirectory() as name:
+            target = Path(name)/'docker'
+            commands = []
+            def run(command, **kwargs):
+                commands.append(command)
+                return SimpleNamespace(returncode=0)
+            with patch.object(installer, 'DOCKER_TARGET', target), patch.object(installer, 'BACKUPS', Path(name)/'backups'), \
+                 patch.object(installer.subprocess, 'run', side_effect=run):
+                installer.install_docker(settings(), '', no_start=True)
+            self.assertEqual(installer.read_config(target/'monitoring.env'), settings())
+            self.assertTrue((target/'compose.yaml').exists())
+            self.assertTrue((target/'data').is_dir())
+            self.assertTrue(any('build' in command for command in commands))
+            self.assertFalse(any('up' in command for command in commands))
+            self.assertNotIn(settings()['ADMIN_PANEL_PASSWORD'], str(commands))
+
+    def test_geoip_docker_validation_does_not_install_host_packages(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            source = root/'source.mmdb'
+            source.write_bytes(b'checked database')
+            with patch.object(installer.subprocess, 'run') as command:
+                validated = []
+                installer.prepare_geoip(str(source), destination=root/'data/city.mmdb', validator=lambda path: validated.append(path.read_bytes()))
+                command.assert_not_called()
+            self.assertEqual(validated, [b'checked database'])
 
 
 if __name__ == '__main__':

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Самостоятельный HTTP-сервер мониторинга без бота и базы данных.
 
-Слушает только localhost. TLS и внешний маршрут обеспечивает reverse proxy.
+По умолчанию слушает localhost; Docker задаёт адрес явно. TLS обеспечивает reverse proxy.
 Basic Auth проверяется здесь для каждого файла и JSON; пароль API остаётся на сервере.
 """
 from __future__ import annotations
@@ -131,8 +131,11 @@ def handler_class(store, username, password, demo=False, api=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8091)
+    parser.add_argument("--host", default="localhost", help="Адрес прослушивания; Docker использует 0.0.0.0")
     parser.add_argument("--demo", action="store_true", help="Локальный пример без запросов к PasarGuard и без авторизации")
     args = parser.parse_args()
+    if args.demo and args.host not in {"localhost", "127.0.0.1", "::1"}:
+        parser.error("Демонстрация без авторизации разрешена только на localhost")
     username, password = os.getenv("ADMIN_PANEL_USERNAME", "admin"), os.getenv("ADMIN_PANEL_PASSWORD", "")
     if not args.demo and (len(password) < 16 or ":" in username):
         parser.error("Задайте ADMIN_PANEL_PASSWORD длиной от 16 символов и логин без двоеточия")
@@ -156,7 +159,7 @@ def main():
             parser.error(str(exc) if isinstance(exc, MonitorError) else "Некорректные настройки мониторинга")
         excluded = frozenset(name.strip() for name in os.getenv("ADMIN_MONITORING_EXCLUDED_USERS", "").split(",") if name.strip())
         worker = threading.Thread(target=store.run, args=(api, geo, interval, max_users, stop, excluded), daemon=True)
-    server = ThreadingHTTPServer(("localhost", args.port), handler_class(store, username, password, args.demo, api))
+    server = ThreadingHTTPServer((args.host, args.port), handler_class(store, username, password, args.demo, api))
     server.timeout = 1
     def finish(*_):
         stop.set()

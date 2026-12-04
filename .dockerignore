@@ -1,0 +1,14 @@
+.git
+**/__pycache__
+**/*.py[cod]
+**/*.env
+**/*.mmdb
+**/*.mmdb.gz
+**/*.key
+**/*.pem
+data
+backups
+venv
+.venv
+tests
+*.log
