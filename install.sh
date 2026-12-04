@@ -2,8 +2,8 @@
 # Скачать только публичный модуль и открыть мастер установки через терминал.
 set -euo pipefail
 if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
-  echo 'PasarGuard Monitoring: install.sh [--check-source | --non-interactive --config FILE | --no-start]'
-  echo 'По умолчанию — интерактивная установка. Нужны Linux, systemd и python3.'
+  echo 'PasarGuard Monitoring: install.sh [--runtime docker|systemd] [--check-source | --non-interactive --config FILE | --no-start]'
+  echo 'Новая установка — Docker Compose; прежние systemd-установки сохраняют свой режим.'
   exit 0
 fi
 command -v python3 >/dev/null || { echo 'Нужен python3 (sudo apt-get install python3).' >&2; exit 1; }
@@ -19,8 +19,9 @@ if len(raw) > 8 * 1024 * 1024:
     raise SystemExit('Архив модуля неожиданно большой; установка остановлена')
 archive = zipfile.ZipFile(io.BytesIO(raw))
 prefix = 'pasarguard-monitoring-master/'
-files = ('install.py', 'README.md', 'LICENSE', 'THIRD_PARTY.md',
+files = ('install.py', 'Dockerfile', 'compose.yaml', '.dockerignore', 'README.md', 'LICENSE', 'THIRD_PARTY.md',
          'panel/monitoring.py', 'panel/server.py', 'panel/pasarguard-monitoring.sh',
+         'panel/container_entrypoint.py', 'panel/healthcheck.py',
          'panel/pasarguard-monitoring.env.example', 'panel/requirements-geoip.txt',
          'static/index.html', 'static/app.js', 'static/style.css', 'static/regions.geojson')
 root = pathlib.Path(sys.argv[1])

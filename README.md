@@ -8,8 +8,7 @@
 
 ## Установка одной командой
 
-На сервере Linux с systemd (Debian/Ubuntu), где уже доступны `curl`, `sudo`
-и Python 3:
+На сервере Linux с Docker Engine, плагином Docker Compose, `curl` и Python 3:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Atli4nikK/pasarguard-monitoring/master/install.sh | sudo bash
@@ -19,20 +18,22 @@ curl -fsSL https://raw.githubusercontent.com/Atli4nikK/pasarguard-monitoring/mas
 При необходимости сначала установите зависимости:
 
 ```bash
-sudo apt-get update && sudo apt-get install -y curl python3 python3-venv
+sudo apt-get update && sudo apt-get install -y curl python3
 ```
 
 Мастер спросит URL PasarGuard, логин/пароль API или Bearer token, затем отдельный
 логин и пароль мониторинга. Секреты вводятся без эха, не передаются аргументами
-команд и сохраняются в `/etc/pasarguard-monitoring.env` с правами `0600`.
+команд и сохраняются в `/opt/pasarguard-monitoring-docker/monitoring.env` с правами `0600`.
 API проверяется **до** установки. Настройки нод, core, firewall и PasarGuard
 не меняются; OAuth-вход получает только токен.
 
 Можно подключить свою City MMDB или скачать бесплатную DB-IP Lite City после
 согласия с её лицензией. Checksum распакованной базы сверяется с поставщиком.
 Без GeoIP работают остальные разделы, география помечается недоступной.
-Python-окружение создаётся отдельно в `/opt/pasarguard-monitoring/venv`;
-`maxminddb` устанавливается туда только при подключении GeoIP.
+Зависимости устанавливаются в Docker-образ. Конфигурация и база `data/city.mmdb`
+остаются на сервере и сохраняются при пересоздании контейнера.
+URL API должен быть доступен по HTTPS из контейнера: `localhost` внутри него
+означает сам контейнер, поэтому такой адрес установщик отклоняет.
 
 По завершении сервис `pasarguard-monitoring` запускается автоматически и слушает
 **только localhost:8091**. Для доступа со своего компьютера откройте SSH-туннель:
@@ -60,6 +61,51 @@ curl -fsSL https://raw.githubusercontent.com/Atli4nikK/pasarguard-monitoring/mas
 ```
 
 Добавьте `--no-start`, если нужен только перенос файлов и конфигурации.
+
+Новые установки используют Docker. Ранее установленный systemd-сервис мастер
+обновляет в прежнем режиме. Выбрать systemd явно (нужен `python3-venv`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Atli4nikK/pasarguard-monitoring/master/install.sh | sudo bash -s -- --runtime systemd
+```
+
+## Docker Compose вручную и обслуживание
+
+В клоне репозитория подготовьте настройки:
+
+```bash
+mkdir -p data
+cp panel/pasarguard-monitoring.env.example monitoring.env
+chmod 600 monitoring.env
+# Заполните monitoring.env перед запуском.
+docker compose -p pasarguard-monitoring up -d --build
+```
+
+Для GeoIP положите City MMDB в `data/city.mmdb` (права `0644`) и укажите
+`ADMIN_MONITORING_GEOIP=/var/lib/pasarguard-monitoring/city.mmdb`.
+Файл настроек читается буквально, без подстановок Compose: пароли с `$`
+сохраняются. Используйте формат кавычек из примера или мастер установки.
+Контейнер читает защищённый файл при старте и запускает сервер с UID/GID 10001
+без capabilities. Корневая файловая система доступна только для чтения.
+
+После установки мастером команды выполняются из `/opt/pasarguard-monitoring-docker`:
+
+```bash
+sudo docker compose -p pasarguard-monitoring ps
+sudo docker compose -p pasarguard-monitoring logs --tail 100 monitoring
+sudo docker compose -p pasarguard-monitoring down
+```
+
+`down` останавливает модуль, сохраняя `monitoring.env` и `data/`.
+Для обновления повторите установочную команду. Мастер сохраняет резервные копии
+кода и настроек, а при обновлении работающего контейнера — тег прежнего образа
+для отката. Каталог backup выводится при установке, тег записан в `image-before.txt`.
+
+Для перехода с systemd подготовьте Docker через `--runtime docker --no-start`
+с `--config /etc/pasarguard-monitoring.env`. Убедитесь, что URL API доступен из
+контейнера, затем остановите старый сервис и выполните Compose `up -d --no-build`.
+Одновременно оба варианта занимают порт 8091. Для отката остановите Compose
+и запустите прежний systemd-сервис; его файлы сохраняются.
 
 ## Что показывает
 
@@ -229,7 +275,7 @@ IP — уникальный нормализованный IPv4/IPv6. Аккау
 При ошибке очередного сбора предыдущий снимок остаётся видимым с ошибкой и временем.
 Порог предупреждения об устаревании — пять минут.
 
-## Обновление, откат, удаление
+## Обновление, откат, удаление systemd-версии
 
 Если уже установлена прежняя самостоятельная версия с сервисом
 `pasarguard-admin-panel`, сначала сохраните копию её настроек и остановите

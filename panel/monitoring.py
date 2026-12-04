@@ -8,6 +8,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import re
+import shlex
 import threading
 import time
 import urllib.error
@@ -19,6 +20,25 @@ from pathlib import Path
 
 class MonitorError(Exception):
     """Безопасная для отображения ошибка, без тела ответа и учётных данных."""
+
+
+def read_config(path):
+    """EnvironmentFile без shell/Compose-подстановок: пароль остаётся буквальным."""
+    values = {}
+    for line in Path(path).read_text(encoding='utf-8').splitlines():
+        if not line.strip() or line.lstrip().startswith('#'):
+            continue
+        key, separator, raw = line.partition('=')
+        if not separator or not re.fullmatch(r'[A-Z][A-Z0-9_]*', key):
+            raise MonitorError('Неверный формат конфигурации; используйте пример env')
+        try:
+            parts = shlex.split(raw, comments=False, posix=True)
+        except ValueError:
+            raise MonitorError('Неверные кавычки в конфигурации') from None
+        if len(parts) > 1:
+            raise MonitorError('Значения с пробелами должны быть в двойных кавычках')
+        values[key] = parts[0] if parts else ''
+    return values
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
