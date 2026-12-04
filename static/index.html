@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Мониторинг VPN</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="assets/app.js" defer></script>
+</head>
+<body>
+  <div class="monitor-shell">
+  <aside class="monitor-sidebar" aria-label="Меню мониторинга">
+    <div class="brand"><span class="brand-mark">◈</span><span class="brand-copy">Мониторинг<small>PasarGuard</small></span></div>
+    <span class="sidebar-label">Разделы</span>
+    <nav class="monitor-tabs" role="tablist" aria-label="Разделы мониторинга" aria-orientation="vertical">
+      <button id="tab-geography" type="button" role="tab" aria-label="География" aria-selected="true" aria-controls="panel-geography" data-tab="geography"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg><span>География</span></button>
+      <button id="tab-nodes" type="button" role="tab" aria-label="Ноды" aria-selected="false" aria-controls="panel-nodes" tabindex="-1" data-tab="nodes"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01M11 6.5h6M11 17.5h6"/></svg><span>Ноды</span></button>
+      <button id="tab-users" type="button" role="tab" aria-label="Пользователи" aria-selected="false" aria-controls="panel-users" tabindex="-1" data-tab="users"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 4v3"/></svg><span>Пользователи</span></button>
+    </nav>
+  </aside>
+  <main>
+    <header class="topbar">
+      <h1 id="page-title">География</h1>
+      <div class="toolbar"><span id="live" class="badge">Подключение…</span><button id="refresh" type="button">Обновить экран ↻</button></div>
+    </header>
+    <div class="heading"><div class="timestamp" id="updated">Ожидаем первый снимок</div></div>
+    <div id="notice" class="notice" role="status" aria-live="polite">Загружаем данные…</div>
+    <section class="kpis" aria-label="Сводка">
+      <article><span>Пользователи с подключениями</span><strong id="users">—</strong><small>Уникальные аккаунты за проход сбора</small></article>
+      <article><span>Ноды подключены</span><strong id="nodes-count">—</strong><small>Соединение с панелью управления</small></article>
+      <article><span>Уникальные IP</span><strong id="ips">—</strong><small>Адреса подключений за проход сбора</small></article>
+      <article><span>Регионы России</span><strong id="regions-count">—</strong><small>С определённым местоположением IP</small></article>
+    </section>
+    <section id="panel-geography" class="card geography" role="tabpanel" aria-labelledby="tab-geography" tabindex="0">
+      <div class="section-title"><div><p class="eyebrow">ГЕОГРАФИЯ ПОДКЛЮЧЕНИЙ</p><h2>Россия по регионам</h2></div><span class="badge neutral">По данным GeoIP</span></div>
+      <div class="geo-grid">
+        <div class="map-wrap"><svg id="map" viewBox="0 0 920 470" role="img" aria-label="Распределение подключений по регионам России"></svg><p id="map-status" class="map-status">Загружаем карту…</p><div class="legend"><span>Меньше</span><span class="gradient"></span><span>Больше подключений</span></div></div>
+        <div class="region-list"><div class="table-heading"><span>Регион</span><span>Польз.</span><span>IP</span></div><div id="regions"><p class="muted empty">Статистика появится после первого сбора.</p></div></div>
+      </div>
+      <footer class="card-foot"><span id="coverage">GeoIP показывает приблизительное местоположение.</span> <a id="geo-attribution" href="https://db-ip.com" target="_blank" rel="noopener noreferrer" hidden>IP Geolocation by DB-IP</a></footer>
+    </section>
+    <section id="panel-nodes" class="nodes-section" role="tabpanel" aria-labelledby="tab-nodes" tabindex="0" hidden><div class="section-title"><div><p class="eyebrow">СОСТОЯНИЕ СЕТИ</p><h2>Ваши ноды</h2></div><label class="search"><span>⌕</span><input id="search" type="search" placeholder="Найти ноду" aria-label="Поиск ноды"></label></div><div id="node-list" class="node-grid"><p class="muted">Ожидаем данные PasarGuard.</p></div></section>
+    <section id="panel-users" role="tabpanel" aria-labelledby="tab-users" tabindex="0" hidden>
+      <div class="user-filters">
+        <label>Поиск<input id="user-search" type="search" placeholder="Логин или ID" autocomplete="off"></label>
+        <label>Подключения<select id="user-state"><option value="">Все</option><option value="online">Обнаружены</option><option value="offline">Не обнаружены</option><option value="unknown">Нет данных</option></select></label>
+        <label>Город<select id="user-city"><option value="">Все города</option></select></label>
+        <label>ОС<select id="user-os"><option value="">Все ОС</option></select></label>
+        <label>VPN-клиент<select id="user-app"><option value="">Все клиенты</option></select></label>
+      </div>
+      <div class="user-list-tools"><p id="user-coverage" class="user-coverage" role="status">Список появится после завершения сбора.</p><label class="user-sort-label">Сортировка<select id="user-sort" aria-label="Сортировка пользователей"></select></label></div>
+      <section id="user-detail" class="card user-detail" tabindex="-1" aria-label="Карточка пользователя" hidden></section>
+      <div class="card user-table-wrap"><table class="user-table"><thead><tr><th aria-sort="none"><button type="button" class="user-sort-button" data-sort="username">Пользователь <span aria-hidden="true">↕</span></button></th><th aria-sort="descending"><button type="button" class="user-sort-button" data-sort="online">Подключения <span aria-hidden="true">↓</span></button></th><th aria-sort="none"><button type="button" class="user-sort-button" data-sort="cities">Города ≈ <span aria-hidden="true">↕</span></button></th><th aria-sort="none"><button type="button" class="user-sort-button" data-sort="devices" title="Сортировать по числу устройств">Устройства / ОС <span aria-hidden="true">↕</span></button></th><th aria-sort="none"><button type="button" class="user-sort-button" data-sort="apps">VPN-клиенты <span aria-hidden="true">↕</span></button></th><th aria-sort="none"><button type="button" class="user-sort-button" data-sort="activity">Активность <span aria-hidden="true">↕</span></button></th><th aria-sort="none"><button type="button" class="user-sort-button" data-sort="traffic">Трафик <span aria-hidden="true">↕</span></button></th></tr></thead><tbody id="user-rows"></tbody></table></div>
+      <div class="user-pagination"><span id="user-result-count"></span><div><button id="users-prev" type="button">← Назад</button><button id="users-next" type="button">Далее →</button></div></div>
+      <p class="user-note">Города определены приблизительно по IP VPN-подключений. Устройства и клиенты — по сведениям, переданным при обновлении подписки; они не означают активное VPN-соединение именно с этого устройства. <a id="user-geo-attribution" href="https://db-ip.com" target="_blank" rel="noopener noreferrer" hidden>IP Geolocation by DB-IP</a></p>
+    </section>
+    <footer class="page-foot"><span>PasarGuard · независимый модуль мониторинга</span><span>Статус «подключена» означает связь с панелью. Доступность VPN из России проверяется отдельно.</span></footer>
+  </main>
+  </div>
+</body>
+</html>
