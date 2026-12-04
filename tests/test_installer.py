@@ -81,6 +81,14 @@ class GeoTests(unittest.TestCase):
 
 
 class MainTests(unittest.TestCase):
+    def test_interactive_requires_terminal_before_reading_secrets(self):
+        with patch.object(installer.sys, 'platform', 'linux'), patch.object(installer.os, 'geteuid', return_value=0, create=True), \
+             patch.object(installer.shutil, 'which', return_value='/mock/bin/systemctl'), \
+             patch.object(installer.sys.stdin, 'isatty', return_value=False), patch.object(installer, 'validate_api') as api:
+            with self.assertRaises(installer.MonitorError):
+                installer.main([])
+            api.assert_not_called()
+
     def invoke(self, args, config, run):
         with patch.object(installer.sys, 'platform', 'linux'), patch.object(installer.os, 'geteuid', return_value=0, create=True), \
              patch.object(installer.shutil, 'which', return_value='/mock/bin/systemctl'), \

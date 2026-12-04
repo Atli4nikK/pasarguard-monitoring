@@ -248,6 +248,8 @@ def main(argv=None):
         raise MonitorError('Запустите установщик от root на Linux с systemd')
     if not shutil.which('systemctl'):
         raise MonitorError('Для установки нужен systemd')
+    if not args.non_interactive and not sys.stdin.isatty():
+        raise MonitorError('Нужен интерактивный терминал (SSH с -t), либо --non-interactive --config FILE')
     path = args.config or CONFIG
     values = read_config(path) if path.exists() else {}
     if args.non_interactive and not path.exists():
