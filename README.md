@@ -6,6 +6,61 @@
 Бот, его PostgreSQL, Prometheus и Grafana не требуются. Модуль ничего не меняет
 в PasarGuard и на VPN-нодах. Лицензия MIT; геоданные — Natural Earth public domain.
 
+## Установка одной командой
+
+На сервере Linux с systemd (Debian/Ubuntu), где уже доступны `curl`, `sudo`
+и Python 3:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Atli4nikK/pasarguard-monitoring/master/install.sh | sudo bash
+```
+
+Если вы уже root, вместо `sudo bash` используйте `bash`.
+При необходимости сначала установите зависимости:
+
+```bash
+sudo apt-get update && sudo apt-get install -y curl python3 python3-venv
+```
+
+Мастер спросит URL PasarGuard, логин/пароль API или Bearer token, затем отдельный
+логин и пароль мониторинга. Секреты вводятся без эха, не передаются аргументами
+команд и сохраняются в `/etc/pasarguard-monitoring.env` с правами `0600`.
+API проверяется **до** установки. Настройки нод, core, firewall и PasarGuard
+не меняются; OAuth-вход получает только токен.
+
+Можно подключить свою City MMDB или скачать бесплатную DB-IP Lite City после
+согласия с её лицензией. Checksum распакованной базы сверяется с поставщиком.
+Без GeoIP работают остальные разделы, география помечается недоступной.
+Python-окружение создаётся отдельно в `/opt/pasarguard-monitoring/venv`;
+`maxminddb` устанавливается туда только при подключении GeoIP.
+
+По завершении сервис `pasarguard-monitoring` запускается автоматически и слушает
+**только localhost:8091**. Для доступа со своего компьютера откройте SSH-туннель:
+
+```bash
+ssh -L 8091:localhost:8091 root@panel.example.com
+```
+
+Замените `panel.example.com` своим сервером и откройте
+`http://localhost:8091/monitoring/`. Для постоянного доступа на домене используйте
+HTTPS reverse proxy по примеру ниже. Установщик сам не редактирует Nginx и не
+выпускает сертификаты.
+
+Установка по SSH требует терминала (`ssh -t`). Проверка скачанного пакета без
+установки и без root:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Atli4nikK/pasarguard-monitoring/master/install.sh | bash -s -- --check-source
+```
+
+Для автоматизации подготовьте env по примеру и запускайте:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Atli4nikK/pasarguard-monitoring/master/install.sh | sudo bash -s -- --non-interactive --config /root/monitoring.env
+```
+
+Добавьте `--no-start`, если нужен только перенос файлов и конфигурации.
+
 ## Что показывает
 
 - Карточки нод: статус соединения с панелью, версия Xray/Node, обнаруженные пользователи.
@@ -36,9 +91,28 @@ python3 panel/server.py --demo
 Открыть `http://localhost:8091/monitoring/`. Это явно помеченный демонстрационный
 режим без запросов к панели, только на localhost. Не публикуйте его через proxy.
 
-## Установка на Linux с systemd
+## Проверки исходников
 
-1. `sudo bash panel/pasarguard-monitoring.sh install` — копирует файлы, создаёт своего
+В клоне репозитория (Python 3.8+, без root и внешнего API):
+
+```bash
+python3 -m unittest discover -s tests -v
+python3 install.py --check-source
+bash -n install.sh && bash -n panel/pasarguard-monitoring.sh
+```
+
+Тесты проверяют обработку конфигурации и специальных символов в паролях,
+права/backup, метаданные загрузки GeoIP и последовательность установки без
+изменения настоящей системы. Установка/обновление/удаление дополнительно
+проверялись в изолированном Linux-контейнере с подставными API и systemctl,
+настоящим HTTP-сервером от отдельного пользователя. Для применения защитных
+настроек unit и автозапуска на сервере нужен настоящий systemd.
+
+## Ручная установка на Linux с systemd
+
+Скачайте репозиторий. Убедитесь, что установлен `python3-venv`.
+
+1. `sudo bash panel/pasarguard-monitoring.sh install` — копирует файлы, создаёт venv, своего
    системного пользователя и unit. Существующую версию сохраняет в адресный backup.
    Сервис автоматически не запускается: сначала нужна конфигурация.
 2. Заполнить `/etc/pasarguard-monitoring.env` по примеру `panel/pasarguard-monitoring.env.example`.
@@ -95,8 +169,13 @@ location ^~ /api/v1/admin/monitoring/users/ {
 
 Установить пакет `maxminddb` в Python-окружение сервиса, положить MMDB в каталог,
 доступный системному пользователю `pasarguard-monitor`, и задать `ADMIN_MONITORING_GEOIP`.
-Не размещать её в `/root`: unit использует `ProtectHome=true`. Если пакет установлен
-в venv, изменить `ExecStart` через `systemctl edit` на Python этого окружения.
+Не размещать её в `/root`: unit использует `ProtectHome=true`. Установщик сам
+копирует выбранную базу в `/var/lib/pasarguard-monitoring/city.mmdb`.
+При ручной установке используйте:
+
+```bash
+sudo /opt/pasarguard-monitoring/venv/bin/python -m pip install -r panel/requirements-geoip.txt
+```
 
 Сетевые запросы к сторонним GeoIP-сервисам не выполняются. В
 `ADMIN_MONITORING_PROXY_NETWORKS` можно указать CIDR собственных прокладок:
@@ -159,11 +238,25 @@ IP — уникальный нормализованный IPv4/IPv6. Аккау
 и запустите `pasarguard-monitoring`. Старые файлы автоматически не удаляются.
 Встроенной интеграции эта миграция самостоятельного сервиса не требуется.
 
-Повторить `install`, затем перезапустить только `pasarguard-monitoring` и выполнить
-`check`. Для отката остановить сервис, скопировать `code` и `service` из указанного
+Повторите однострочную команду: мастер предложит сохранить существующие настройки,
+сделает backup кода/unit/env, обновит файлы и перезапустит только
+`pasarguard-monitoring`. Ручной вариант — повторить `install`, перезапустить
+сервис и выполнить `check`. Для отката остановить сервис, скопировать `code` и `service` из указанного
 backup обратно на их прежние места, выполнить `systemctl daemon-reload` и запустить
 сервис. Конфигурация при установке не перезаписывается.
+
+Мастер сохраняет предыдущий env отдельным файлом в `/var/backups/pasarguard-monitoring/`;
+при откате настроек восстановите нужную копию с правами `0600`. Там же сохраняется
+предыдущая GeoIP-база при её замене. История подключений в БД не создаётся.
 
 `sudo bash panel/pasarguard-monitoring.sh uninstall` отключает и удаляет только свой unit.
 Код, конфигурация, пользователь и backup сохраняются. Удалить свои locations Nginx
 с проверкой и reload. PasarGuard и ноды продолжают работать независимо от модуля.
+
+После установки команды обслуживания доступны также по постоянному пути:
+
+```bash
+sudo bash /opt/pasarguard-monitoring/panel/pasarguard-monitoring.sh check
+sudo journalctl -u pasarguard-monitoring -n 100 --no-pager
+sudo bash /opt/pasarguard-monitoring/panel/pasarguard-monitoring.sh uninstall
+```

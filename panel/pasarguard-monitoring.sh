@@ -11,6 +11,7 @@ case "$action" in
   install)
     command -v python3 >/dev/null
     python3 -c 'import sys; assert sys.version_info >= (3, 8), "Нужен Python 3.8+"'
+    python3 -c 'import venv, ensurepip' || { echo 'FAIL: установите python3-venv или используйте install.sh'; exit 1; }
     # Адресный backup прежней версии и своего unit; env сохраняется на месте.
     if [[ -d "$target" || -f "$unit" ]]; then
       backup="/var/backups/pasarguard-monitoring/$(date -u +%Y%m%dT%H%M%SZ)-$$"
@@ -21,8 +22,12 @@ case "$action" in
     fi
     getent passwd pasarguard-monitor >/dev/null || useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin pasarguard-monitor
     install -d -m 755 "$target/panel" "$target/static"
-    install -m 644 "$source_dir/panel/monitoring.py" "$source_dir/panel/server.py" "$target/panel/"
-    install -m 644 "$source_dir"/static/* "$target/static/"
+    if [[ "$source_dir" != "$target" ]]; then
+      install -m 644 "$source_dir/install.py" "$source_dir/README.md" "$source_dir/LICENSE" "$source_dir/THIRD_PARTY.md" "$target/"
+      install -m 644 "$source_dir/panel/monitoring.py" "$source_dir/panel/server.py" "$source_dir/panel/pasarguard-monitoring.sh" "$source_dir/panel/pasarguard-monitoring.env.example" "$source_dir/panel/requirements-geoip.txt" "$target/panel/"
+      install -m 644 "$source_dir"/static/* "$target/static/"
+    fi
+    if [[ ! -x "$target/venv/bin/python" ]]; then python3 -m venv "$target/venv"; fi
     if [[ ! -f "$config" ]]; then install -m 600 "$source_dir/panel/pasarguard-monitoring.env.example" "$config"; fi
     cat > "$unit" <<'UNIT'
 [Unit]
@@ -34,7 +39,7 @@ Wants=network-online.target
 User=pasarguard-monitor
 Group=pasarguard-monitor
 EnvironmentFile=/etc/pasarguard-monitoring.env
-ExecStart=/usr/bin/python3 /opt/pasarguard-monitoring/panel/server.py
+ExecStart=/opt/pasarguard-monitoring/venv/bin/python /opt/pasarguard-monitoring/panel/server.py
 Restart=on-failure
 RestartSec=10
 NoNewPrivileges=true

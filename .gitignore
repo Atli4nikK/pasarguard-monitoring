@@ -1,0 +1,11 @@
+.env
+*.env
+!*.env.example
+*.mmdb
+*.mmdb.gz
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+backups/
+*.log
