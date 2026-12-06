@@ -21,6 +21,9 @@ from urllib.parse import urlsplit
 from monitoring import GeoLookup, MonitorError, PanelAPI, SnapshotStore, utc_now
 
 STATIC = Path(__file__).resolve().parents[1] / "static"
+MODULE_VERSION = "0.1.0"
+API_VERSION = 1
+CAPABILITIES = ("monitoring.snapshot", "monitoring.user-details", "ui.embed", "history.memory")
 HEADERS = {
     "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
@@ -94,6 +97,15 @@ def handler_class(store, username, password, demo=False, api=None):
                                {"WWW-Authenticate": 'Basic realm="VPN monitoring", charset="UTF-8"'})
                 return
             path = urlsplit(self.path).path
+            if path == "/api/v1/module":
+                with store.lock:
+                    state = {"ready": store.snapshot is not None and store.snapshot.get("observed_users") is not None,
+                             "collecting": store.collecting, "error": bool(store.error)}
+                data = {"module": "pasarguard-monitoring", "version": MODULE_VERSION,
+                        "api_version": API_VERSION, "capabilities": CAPABILITIES,
+                        "health": state, "demo": demo}
+                self.send_body(200, json.dumps(data).encode(), "application/json; charset=utf-8")
+                return
             if path == "/monitoring":
                 self.send_body(302, b"", "text/plain", {"Location": "/monitoring/"})
                 return
