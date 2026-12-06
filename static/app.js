@@ -5,6 +5,15 @@ const fmt = value => value == null ? '—' : new Intl.NumberFormat('ru-RU').form
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const base = new URL('.', location.href);
 const endpoint = new URL('../api/v1/admin/monitoring', base);
+const embedded = new URLSearchParams(location.search).get('embedded') === '1' && window.parent !== window;
+if(embedded) {
+  document.documentElement.classList.add('monitor-embedded');
+  // Навигация становится вкладками над содержимым; боковое меню оставляет хозяин страницы.
+  document.querySelector('.topbar').prepend(document.querySelector('.monitor-tabs'));
+  document.querySelector('.monitor-tabs').setAttribute('aria-orientation','horizontal');
+  const reportSize = () => window.parent.postMessage({type:'pasarguard-monitoring-size',height:document.querySelector('.monitor-shell').getBoundingClientRect().height},location.origin);
+  new ResizeObserver(reportSize).observe(document.querySelector('.monitor-shell'));
+}
 let snapshot = null, features = [], busy = false, demo = false;
 const statuses = {connected:['Подключена',''],connecting:['Подключение','warn'],disconnected:['Отключена','bad'],error:['Ошибка','bad'],disabled:['Выключена','neutral']};
 

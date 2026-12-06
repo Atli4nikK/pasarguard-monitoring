@@ -63,3 +63,19 @@ main{max-width:none;min-width:0;width:100%;margin:0;padding:0 20px}
 .user-list-tools{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:12px}.user-list-tools .user-coverage{flex:1;margin:0}.user-sort-label{display:flex;flex-direction:column;gap:4px;width:220px;flex-shrink:0;color:var(--muted);font-size:12px}.user-sort-label select{min-width:0;width:100%;min-height:34px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text);font:inherit}
 .user-sort-button,.user-sort-button:hover{display:inline-flex;align-items:center;gap:5px;margin:0;padding:0;border:0;border-radius:2px;background:none;color:inherit;font:inherit;text-align:left;white-space:nowrap}.user-sort-button:hover,.user-table th[aria-sort=ascending],.user-table th[aria-sort=descending]{color:var(--accent-light)}.user-sort-button span{font-size:12px;color:var(--muted)}.user-table th[aria-sort=ascending] span,.user-table th[aria-sort=descending] span{color:var(--accent-light)}
 @media(max-width:600px){.user-list-tools{flex-direction:column;gap:8px}.user-sort-label{width:100%;font-size:12px}.user-sort-label select{min-height:40px}}
+
+/* Встроенный режим: общая админка предоставляет заголовок и боковое меню. */
+.monitor-embedded body{background:transparent}
+.monitor-embedded .monitor-shell{display:block;min-height:0}
+.monitor-embedded .monitor-sidebar,.monitor-embedded #page-title,.monitor-embedded .page-foot{display:none}
+.monitor-embedded main{padding:0;max-width:none}
+.monitor-embedded .topbar{min-height:48px;border:0;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.monitor-embedded .monitor-tabs{display:flex;flex-direction:row;gap:3px;padding:4px;border:1px solid var(--line);border-radius:12px;background:#0f1013;max-width:100%;overflow-x:auto}
+.monitor-embedded .monitor-tabs [role=tab]{width:auto;min-height:36px;padding:0 12px;gap:7px;white-space:nowrap;box-shadow:none;font-size:12px}
+.monitor-embedded .monitor-tabs [role=tab]>span{display:inline}
+.monitor-embedded .monitor-tabs svg{width:15px;height:15px}
+.monitor-embedded .toolbar{margin-left:auto;flex-direction:row;align-items:center}
+.monitor-embedded .toolbar button{background:#1a1d22;border:1px solid var(--line);color:var(--text);min-height:38px}
+.monitor-embedded .heading{padding:0 0 14px;justify-content:flex-start}
+.monitor-embedded .timestamp{text-align:left}
+@media(max-width:600px){.monitor-embedded .monitor-tabs{width:100%}.monitor-embedded .monitor-tabs [role=tab]{padding:0 10px;font-size:11px}.monitor-embedded .monitor-tabs svg{display:none}.monitor-embedded .toolbar{width:100%;justify-content:space-between;margin:0}.monitor-embedded .topbar{gap:10px}.monitor-embedded .workspace-card{padding:13px}}
