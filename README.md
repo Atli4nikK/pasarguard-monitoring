@@ -4,7 +4,10 @@
 
 Необязательная самостоятельная панель мониторинга официальной PasarGuard.
 Бот, его PostgreSQL, Prometheus и Grafana не требуются. Модуль ничего не меняет
-в PasarGuard и на VPN-нодах. Лицензия MIT; геоданные — Natural Earth public domain.
+в PasarGuard и на VPN-нодах. Собственный код — **AGPL-3.0-only** (см. `LICENSE`),
+Copyright (c) 2026 Ilya Koldyrkaev. Геоданные — Natural Earth public domain,
+другие условия данных сохранены в `THIRD_PARTY.md`. Прежние MIT-версии сохраняют
+прежние разрешения.
 
 ## Установка одной командой
 
