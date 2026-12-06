@@ -66,8 +66,48 @@ function renderMap() {
   $('map-status').textContent = snapshot?.geo_enabled ? 'Наведите на регион, чтобы увидеть статистику' : 'Карта готова. Для окраски регионов подключите локальную базу GeoIP.';
 }
 
+function renderWorkspace(data) {
+  const s=data.snapshot, nodes=s?.nodes||[], issues=[];
+  const age=s?Math.max(0,(Date.now()-Date.parse(s.updated_at))/1000):null;
+  if(data.error) issues.push('Сборщик не смог обновить снимок. '+data.error);
+  if(age>300) issues.push('Снимок старше пяти минут: текущая ситуация могла измениться.');
+  if(s?.partial) issues.push(`Неполное покрытие: опрошено ${fmt(s.users_scanned)} из ${fmt(s.users_total)} пользователей, ошибок ${fmt(s.users_failed)}.`);
+  nodes.filter(n=>n.status!=='connected'&&n.status!=='disabled').forEach(n=>issues.push(`${n.name}: ${(statuses[n.status]||['неизвестный статус'])[0]}.`));
+  const state=!s?'Ожидаем первый снимок':data.error?'Ошибка сбора':issues.length?'Требует внимания':'Наблюдение работает';
+  $('health-banner').className='health-banner'+(data.error?' bad':issues.length||!s?' warn':'');
+  $('health-banner').innerHTML=`<div><small>PASARGUARD ${demo?'· ДЕМОНСТРАЦИЯ':''}</small><strong>${state}</strong></div><dl><div><dt>Покрытие сбора</dt><dd>${s?fmt(s.users_scanned)+' / '+fmt(s.users_total):'—'}</dd></div><div><dt>Длительность</dt><dd>${s?fmt(s.scan_seconds)+' с':'—'}</dd></div><div><dt>Проход</dt><dd>${data.collecting?'Выполняется':s?'Завершён':'Ожидание'}</dd></div></dl>`;
+  $('problem-count').textContent=issues.length?String(issues.length):s?'В норме':'Нет данных';
+  $('problem-count').className='badge'+(issues.length?' warn':' neutral');
+  $('problems').innerHTML=issues.length?'<ul class="problem-list">'+issues.map(t=>`<li><span>△</span>${esc(t)}</li>`).join('')+'</ul>':'<p class="muted">'+(s?'По доступным источникам явных проблем не обнаружено.':'Первый проход сбора ещё не завершён.')+'</p>';
+  $('overview-nodes').innerHTML=nodes.map(n=>{
+    const [label,tone]=statuses[n.status]||['Неизвестно','warn'];
+    return `<article class="network-tile ${tone}"><header><b>${esc(n.name)}</b><span class="badge ${tone}">${label}</span></header><strong>${n.partial?'≥ ':''}${fmt(n.observed_users)}<small> пользователей</small></strong><footer>Xray ${esc(n.core_version||'—')}<span>Node ${esc(n.node_version||'—')}</span></footer></article>`;
+  }).join('')||'<p class="muted">Ноды появятся после ответа API.</p>';
+  const events=data.events||[];
+  const timeline=limit=>events.slice(-limit).reverse().map(e=>{
+    const text=e.kind==='node'?`${e.name}: ${(statuses[e.before]||['Неизвестно'])[0]} → ${(statuses[e.after]||['Неизвестно'])[0]}`:e.kind==='failed'?'Ошибка сбора статистики':e.kind==='recovered'?'Сбор статистики восстановлен':'Первый снимок получен';
+    return `<li><time>${esc(dateLabel(e.time))}</time><i></i><div><b>${esc(text)}</b><small>${e.kind==='node'?'Связь ноды с панелью':'Сборщик мониторинга'}</small></div></li>`;
+  }).join('');
+  $('overview-events').innerHTML=events.length?'<ol class="event-timeline">'+timeline(8)+'</ol>':'<p class="empty muted">Изменений состояния пока нет.</p>';
+  $('journal-events').innerHTML=events.length?'<ol class="event-timeline">'+timeline(100)+'</ol>':'<p class="empty muted">Событий пока нет.</p>';
+  const history=data.history||[], known=history.filter(p=>p.users!=null&&Number.isFinite(p.users));
+  if(known.length){
+    const max=Math.max(1,...known.map(p=>p.users)),start=Date.parse(history[0].time),end=Date.parse(history[history.length-1].time);
+    const width=Math.max(1,Math.min(16,550/Math.max(1,history.length)));
+    const bars=known.map(p=>`<rect x="${(20+560*(Date.parse(p.time)-start)/Math.max(1,end-start)).toFixed(1)}" y="${(110-90*p.users/max).toFixed(1)}" width="${width.toFixed(1)}" height="${Math.max(1,90*p.users/max).toFixed(1)}" rx="1" class="${p.partial?'partial':''}"><title>${esc(dateLabel(p.time))}: ${p.partial?'≥ ':''}${fmt(p.users)} пользователей</title></rect>`).join('');
+    $('history-chart').innerHTML=`<p class="muted">Пользователи с подключениями · максимум ${fmt(max)}</p><svg class="history-bars" viewBox="0 0 600 125" role="img" aria-label="История наблюдавшихся пользователей">${bars}</svg><div class="chart-range"><span>${esc(dateLabel(history[0].time))}</span><span>${esc(dateLabel(history[history.length-1].time))}</span></div><p class="history-note">До 720 завершённых проходов в памяти. Жёлтые столбцы — неполное покрытие; пропуски не означают отсутствие подключений.</p>`;
+  }else $('history-chart').innerHTML='<p class="empty muted">История появится после завершённого прохода сбора.</p>';
+  const source=(title,value,caption,tone='')=>`<article class="source-card ${tone}"><span class="badge ${tone}">${title}</span><strong>${value}</strong><p>${caption}</p></article>`;
+  $('pulse-sources').innerHTML=source('PasarGuard API',!s?'—':data.error?'Ошибка':age>300?'Устарело':'Снимок получен','Состояние последнего прохода',data.error?'bad':age>300?'warn':'')+
+    source('Связь с нодами',fmt(nodes.filter(n=>n.status==='connected').length)+' / '+fmt(nodes.length),'Подключённых / всего',nodes.some(n=>!['connected','disabled'].includes(n.status))?'warn':'')+
+    source('Наблюдения IP',s?fmt(s.users_scanned)+' / '+fmt(s.users_total):'—','Опрошенных пользователей / всего',s?.partial?'warn':'')+
+    source('GeoIP',s?.geo_enabled?'Подключена':'Нет базы','Локальная география по IP',s?.geo_enabled?'':'neutral');
+  $('pulse-details').innerHTML=`<dl class="diagnostic-facts"><div><dt>Ошибки опроса пользователей</dt><dd>${fmt(s?.users_failed)}</dd></div><div><dt>Недоступные ноды в ответах</dt><dd>${fmt(s?.nodes_unavailable)}</dd></div><div><dt>Лимит сбора достигнут</dt><dd>${s?s.truncated?'Да':'Нет':'—'}</dd></div><div><dt>Сведения об устройствах и клиентах</dt><dd>${fmt(s?.metadata_loaded)} / ${fmt(s?.users?.length)}</dd></div><div><dt>Ошибки метаданных</dt><dd>${fmt(s?.metadata_failed)}</dd></div></dl>`;
+}
+
 function render(data) {
   snapshot = data.snapshot;
+  renderWorkspace(data);
   const warnings = [];
   if(demo) warnings.push('Демонстрационные данные — это пример интерфейса.');
   if(data.error) warnings.push(data.error + '. Последний успешный снимок сохранён.');
@@ -275,8 +315,8 @@ $('user-detail').addEventListener('keydown',event=>{if(event.key==='Escape') clo
 
 const tabs = [...document.querySelectorAll('[data-tab]')];
 function activateTab(name) {
-  const selected = tabs.some(tab=>tab.dataset.tab===name) ? name : 'geography';
-  $('page-title').textContent = {nodes:'Ноды',geography:'География',users:'Пользователи'}[selected];
+  const selected = tabs.some(tab=>tab.dataset.tab===name) ? name : 'overview';
+  $('page-title').textContent = {overview:'Сводка',nodes:'Ноды',geography:'География',users:'Люди',pulse:'Пульс',journal:'Журнал'}[selected];
   tabs.forEach(tab=>{
     const active = tab.dataset.tab===selected;
     tab.setAttribute('aria-selected',String(active));
