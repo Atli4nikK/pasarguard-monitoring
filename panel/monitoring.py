@@ -14,6 +14,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -429,6 +430,38 @@ class SnapshotStore:
         self.collecting = False
         self.metadata = {}
         self.metadata_lock = threading.Lock()
+        # Ограниченная история процесса: только агрегаты и безопасные статусы нод.
+        self.history = deque(maxlen=720)
+        self.events = deque(maxlen=100)
+        self.node_states = {}
+
+    def publish(self, snapshot):
+        """Зафиксировать завершённый проход и переходы состояний под одним lock."""
+        with self.lock:
+            stamp = snapshot["updated_at"]
+            if not self.history:
+                self.events.append({"time": stamp, "kind": "started"})
+            states = {str(n["id"]): n["status"] for n in snapshot.get("nodes", [])}
+            for node in snapshot.get("nodes", []):
+                previous = self.node_states.get(str(node["id"]))
+                if previous is not None and previous != node["status"]:
+                    self.events.append({"time": stamp, "kind": "node", "name": node["name"],
+                                        "before": previous, "after": node["status"]})
+            if self.error:
+                self.events.append({"time": stamp, "kind": "recovered"})
+            self.node_states = states
+            self.history.append({"time": stamp, "users": snapshot.get("observed_users"),
+                                 "ips": snapshot.get("observed_ips"), "partial": snapshot.get("partial", True),
+                                 "connected": sum(n["status"] == "connected" for n in snapshot.get("nodes", [])),
+                                 "nodes": len(states), "scan_seconds": snapshot.get("scan_seconds")})
+            self.snapshot, self.error = snapshot, None
+
+    def failed(self, message):
+        """В журнал пишем факт сбоя, без исключений и тела ответа API."""
+        with self.lock:
+            if not self.error:
+                self.events.append({"time": utc_now(), "kind": "failed"})
+            self.error = message
 
     def read(self):
         with self.lock:
@@ -445,7 +478,8 @@ class SnapshotStore:
                 snapshot = dict(snapshot, users=users,
                                 metadata_loaded=sum(bool(row["metadata_updated_at"]) and not row["metadata_errors"] for row in users),
                                 metadata_failed=sum(bool(row["metadata_errors"]) for row in users))
-            return {"snapshot": snapshot, "error": self.error, "collecting": self.collecting}
+            return {"snapshot": snapshot, "error": self.error, "collecting": self.collecting,
+                    "history": list(self.history), "events": list(self.events)}
 
     def user_details(self, api, user_id):
         with self.lock:
@@ -478,8 +512,8 @@ class SnapshotStore:
                 self.collecting = True
             try:
                 snapshot = collect(api, geo, max_users, stop, first_nodes, excluded_users)
+                self.publish(snapshot)
                 with self.lock:
-                    self.snapshot, self.error = snapshot, None
                     live_ids = {row["id"] for row in snapshot["users"]}
                     self.metadata = {key: value for key, value in self.metadata.items() if key in live_ids}
                 # Постепенно обогащаем список, не делая два лишних запроса на каждый
@@ -496,12 +530,10 @@ class SnapshotStore:
                     self._metadata(api, row["id"], ttl=60 if cached and cached[1]["errors"] else 3600)
                     refreshed += 1
             except MonitorError as exc:
-                with self.lock:
-                    self.error = str(exc)
+                self.failed(str(exc))
             except Exception:
                 # Ни тела API, ни секретов из исключения в HTTP и логи не пишем.
-                with self.lock:
-                    self.error = "Ошибка сбора; проверьте совместимость API и GeoIP"
+                self.failed("Ошибка сбора; проверьте совместимость API и GeoIP")
             finally:
                 with self.lock:
                     self.collecting = False

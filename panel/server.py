@@ -144,7 +144,7 @@ def main():
     worker = None
     api = None
     if args.demo:
-        store.snapshot = demo_snapshot()
+        store.publish(demo_snapshot())
         import time
         store.metadata = {row["id"]: (time.monotonic(), demo_metadata(row["id"])) for row in store.snapshot["users"]}
     else:
